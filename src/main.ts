@@ -1,4 +1,5 @@
 import { ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { Request, Response, NextFunction } from 'express';
@@ -7,6 +8,7 @@ import { HttpExceptionFilter } from './filter/http-exception.filter.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  const configService = app.get(ConfigService);
 
   app.setGlobalPrefix('v8');
 
@@ -29,8 +31,16 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('swagger-ui', app, document); // http://localhost:3000/swagger-ui
 
+  // 허용할 프론트 주소는 환경마다 다르므로 FRONTEND_ORIGIN에서 읽습니다. 여러 개면 쉼표로 구분합니다.
+  // 값이 없으면 서버가 켜지지 않아, 운영에서 CORS 설정을 빠뜨린 채 배포되는 일을 막습니다.
+  const allowedOrigins = configService
+    .getOrThrow<string>('FRONTEND_ORIGIN')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
   app.enableCors({
-    origin: 'http://localhost:5173',
+    origin: allowedOrigins,
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
   });
 
@@ -53,6 +63,10 @@ async function bootstrap() {
     next();
   });
 
-  await app.listen(process.env.PORT ?? 3000);
+  const port = Number(configService.get<string>('PORT') ?? 3000);
+  await app.listen(port);
+  console.log(
+    `[${configService.get<string>('NODE_ENV') ?? 'local'}] 서버 시작: ${port}번 포트, 허용 Origin: ${allowedOrigins.join(', ')}`,
+  );
 }
 void bootstrap();
