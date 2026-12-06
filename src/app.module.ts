@@ -22,18 +22,27 @@ import { MovieRecordService } from './service/movie-record.service.js';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    // NODE_ENV=production이면 .env.production(EC2에만 있는 운영 값), 아니면 .env.local(내 컴퓨터)을 읽습니다.
+    // 파일이 없으면 EC2 실행 환경에 직접 넣은 환경 변수(process.env)만으로도 동작합니다.
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath:
+        process.env.NODE_ENV === 'production'
+          ? '.env.production'
+          : '.env.local',
+    }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         type: 'mysql',
         host: configService.getOrThrow('DB_HOST'),
-        port: 3306,
+        port: Number(configService.get<string>('DB_PORT') ?? 3306),
         username: configService.getOrThrow('DB_USER'),
         password: configService.getOrThrow('DB_PASSWORD'),
         database: configService.getOrThrow('DB_NAME'),
         autoLoadEntities: true,
+        // 운영 RDS의 테이블을 만들거나 지우지 않습니다. 스키마는 db/01_schema.sql로 준비합니다.
         synchronize: false,
         bigNumberStrings: false, // BIGINT를 문자열이 아닌 숫자로 반환
       }),
